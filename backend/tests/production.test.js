@@ -6,7 +6,24 @@ const { once } = require("node:events");
 const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 const configuration = require("../config");
-const { start } = require("../server");
+const { start, verifyDatabase } = require("../server");
+const { checked } = require("../startupDiagnostics");
+
+test("startup isolates nested network and authentication failures without printing raw driver data", async () => {
+    const nested = { name: "MongooseServerSelectionError", message: "private details",
+        reason: { servers: new Map([["private address", { error: {
+            cause: { code: "ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR", message: "private details" }
+        } }]]) } };
+    for (const [error, expected] of [[nested, /ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR/],
+        [{ code: 8000, message: "bad auth private" }, /Authentication failed/],
+        [{ code: 13 }, /Permission denied/], [{ code: "ENOTFOUND" }, /DNS/],
+        [{ name: "private", code: "private", message: "private" }, /No recognized error code/]]) {
+        await assert.rejects(checked("startup", () => checked("connection", () => { throw error; })),
+            e => e.message.startsWith("[connection]") && expected.test(e.message) && !e.stack.includes("private"));
+    }
+    await assert.rejects(checked("configuration", () => configuration({ NODE_ENV: "invalid" })),
+        /configuration.*Invalid NODE_ENV/);
+});
 
 const settings = {
     NODE_ENV: "production", CLIENT_ORIGINS: "https://app.example.test",
@@ -39,6 +56,11 @@ test("production entry point, probes, HTTPS boundary, static routing, outage and
     const dbName = "startup_test_" + randomBytes(12).toString("hex");
     const uri = replica.getUri(dbName);
     assert.ok(uri.startsWith("mongodb://127.0.0.1:") && uri.includes("/" + dbName + "?"));
+    await mongoose.connect(uri, { autoIndex: false, autoCreate: false });
+    await assert.rejects(checked("database prerequisites", verifyDatabase), /listIndexes users.*26/);
+    await mongoose.connection.db.createCollection("users");
+    await assert.rejects(checked("database prerequisites", verifyDatabase), /Missing required unique index users.email/);
+    await mongoose.disconnect();
     const client = new mongoose.mongo.MongoClient(uri);
     try {
         const db = client.db(dbName);

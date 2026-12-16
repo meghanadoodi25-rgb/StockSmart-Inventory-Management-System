@@ -23,7 +23,7 @@ function configuration(env) {
         if (new Set(env.JWT_SECRET.trim()).size < 8) throw Error("Use a random production JWT_SECRET");
         if (!env.CLIENT_ORIGINS?.trim()) throw Error("Missing CLIENT_ORIGINS");
         if (!env.TRUSTED_PROXIES?.trim()) throw Error("Missing TRUSTED_PROXIES for TLS termination");
-        for (const entry of env.TRUSTED_PROXIES.split(",")) {
+        for (const entry of env.TRUSTED_PROXIES === "render-free-public" ? [] : env.TRUSTED_PROXIES.split(",")) {
             const [addr, bits, ...extra] = entry.trim().split("/");
             const family = isIP(addr);
             if (!family || extra.length || (bits !== undefined &&

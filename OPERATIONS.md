@@ -11,10 +11,18 @@ Build from the repository root with both lockfiles and the shared directory. Use
 | MONGO_URI | Secret containing an explicit database name on a transaction-capable replica set. Use verified TLS for remote connections, restricted network access and a dedicated application identity. |
 | JWT_SECRET | Generate at least 32 random bytes in the host secret manager and encode them for storage. Startup requires 32 or more characters and at least eight distinct characters. Never reuse a development key. Rotation invalidates sessions. |
 | CLIENT_ORIGINS | Exact comma-separated HTTPS frontend origins, no paths, wildcards or trailing slashes. |
-| TRUSTED_PROXIES | Only the actual last-hop proxy IPs or narrow CIDRs. Never trust the entire internet. Use loopback only when the proxy connects locally. |
+| TRUSTED_PROXIES | Use actual last-hop proxy IPs or narrow CIDRs. The dedicated Render Free staging exception below requires explicit opt-in. |
 | VITE_API_URL | Public build-time setting. Use /api for the bundled service. An HTTPS API on the same site is supported with explicit CORS configuration. Never include a secret. |
 
 The proxy must redirect HTTP to HTTPS, replace untrusted incoming forwarding headers and provide the true client IP and original HTTPS protocol. Confirm its header policy and stable source ranges with the host. Restrict direct access to the backend. If the provider cannot guarantee this boundary, use a controlled proxy on a private network. Never enable blanket trust to make cookies work.
+
+### Render Free public staging only
+
+Set `TRUSTED_PROXIES=render-free-public` only on a single Free web service with the default public hostname. Set `CLIENT_ORIGINS` to the exact HTTPS origin for that hostname and keep `VITE_API_URL=/api`. Let Render provide RENDER, RENDER_SERVICE_TYPE and RENDER_EXTERNAL_HOSTNAME. Leave local settings unchanged.
+
+This mode relies on [Free services excluding inbound private traffic](https://render.com/docs/private-network) and [Cloudflare validating public client addresses](https://render.com/articles/host-pocketbase-on-render). The app cannot detect billing tier or authenticate the edge from headers alone. Before enabling private ingress, upgrading, adding another proxy or changing domains, disable this mode and establish a verified proxy boundary. Never use database egress ranges for ingress trust.
+
+Only public HTTPS requests with one valid CF-Connecting-IP are accepted for application routes. The middleware discards caller forwarding chains and rebuilds the Express IP and protocol from validated inputs. Internal GET and HEAD probes need no client identity. Confirm the real edge rejects caller-supplied client addresses, keeps rate limits consistent and forwards HTTPS correctly before opening staging access. A green readiness probe alone does not verify this. Stop on any discrepancy.
 
 Build and test on an isolated runner before packaging. Include development dependencies during the build and tests. A runtime image only needs backend production dependencies, backend runtime code, shared validation and frontend/dist. Do not include development scripts, local environment files or database dumps in an image.
 

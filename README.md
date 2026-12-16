@@ -1,5 +1,7 @@
 # StockSmart | MERN inventory management
 
+**[Open the live StockSmart demo](https://stocksmart-inventory-management-system.onrender.com)** · [Local setup](#local-setup) · [API reference](#api-reference) · [Test results](#automated-verification)
+
 StockSmart gives a team one place to check availability, track stock movements and review inventory value in Indian rupees. Staff can answer availability questions while administrators control catalog changes, stock adjustments and account approvals.
 
 ## The problem and the solution
@@ -163,7 +165,7 @@ npm.cmd test --prefix backend
 
 Integration tests start isolated loopback replica sets. The first run may download a MongoDB binary. No live database configuration is required. The rollback test deliberately produces a sanitized error. For the replica-set inventory suite alone run `npm.cmd run test:inventory --prefix backend`.
 
-**Last verified in Phase 5** — production frontend build passed. All 20 backend tests passed with zero failures or skips.
+**Submission check, 17 December 2026** — the Vite production build succeeded. The backend suite from [commit 2eefae3](https://github.com/meghanadoodi25-rgb/StockSmart-Inventory-Management-System/commit/2eefae3d35b130e5e73ce55575286492c3187e89) passed all 27 tests with zero failures or skips.
 
 | Coverage | Passed |
 | --- | ---: |
@@ -171,7 +173,15 @@ Integration tests start isolated loopback replica sets. The first run may downlo
 | Replica-set inventory, product management and dashboard | 8 |
 | Session security, CSRF and authorization | 5 |
 | Staff lifecycle | 1 |
-| Production configuration, readiness and shutdown | 2 |
+| Production configuration, startup diagnostics, readiness and shutdown | 3 |
+| Render proxy handling and authentication rate limits | 4 |
+| Staging setup safeguards and index verification | 2 |
+
+### Live demo verification
+
+On 17 December 2026, the Render service returned HTTP 200 for `/health`, `/ready`, the frontend assets and the guest CSRF endpoint. The guest cookie carried the Secure, HttpOnly and SameSite Strict attributes. Anonymous requests for session details, products, dashboard analytics and user management returned HTTP 401.
+
+Chrome rendered the [login](https://stocksmart-inventory-management-system.onrender.com/login) and [registration](https://stocksmart-inventory-management-system.onrender.com/register) forms. Opening the dashboard while signed out showed the login form. These read-only checks did not exercise authenticated workflows or write to the hosted database. The automated suite covers those workflows in isolation.
 
 ## Production prerequisites
 
@@ -179,16 +189,18 @@ Follow [the operations guide](OPERATIONS.md) for the complete build, audit, rele
 
 Keep Express private behind a trusted TLS proxy that replaces incoming forwarding headers. Prefer one HTTPS origin for the SPA and API. Verify the proxy boundary, database indexes, monitoring, restore rehearsal, owner access and removal of test access before public release. Never ship development secrets or seed production automatically.
 
-## Screenshots
+## Known limitations
 
-| View | Planned image | What to capture |
-| --- | --- | --- |
-| Dashboard | `docs/screenshots/dashboard.png` | Summary cards and charts |
-| Products | `docs/screenshots/products.png` | Catalog and stock thresholds |
-| Transactions | `docs/screenshots/transactions.png` | Movement history and attribution |
-| User management | `docs/screenshots/user-management.png` | Status filters and approval actions |
+- The free Render service may take time to wake after inactivity. Wait for the login page to load before signing in.
+- The demo requires an approved account to view inventory. Registration creates a Pending Staff request. Reviewers who need access should arrange approval with the project owner.
+- Stock movements require a transaction-capable replica set. Opening balances and older transactions can predate administrator attribution.
+- Rate limits are stored in memory on one server. Scaling to multiple instances requires shared enforcement.
 
-Screenshots are pending. Use sanitized demonstration views and redact personal information, financial data and browser session details before publication.
+## AI development experience
+
+Most implementation work used Codex. The submission checks included running the committed regression suite against isolated databases and inspecting the deployed application in a browser.
+
+**Code0 verification pending.** Code0 was tried earlier, but no completed Code0 activity has been independently verified yet. The assessment record still needs three to five genuine activities, each describing the task, Code0's contribution, the independent check and the observed outcome.
 
 ## Future enhancements
 

@@ -37,6 +37,20 @@ npm audit --prefix frontend
 
 The production start command from the root is `npm start --prefix backend`. With backend as the working directory it is `npm start`. Keep the whole project as the build context. Use an isolated database and unique secrets in staging.
 
+## Staging operator setup
+
+Use a private interactive terminal at the repository root, with backend dependencies installed. Verify the Atlas project and cluster are both StockSmart-Staging and the project IP list allows your current operator IP. Never pass credentials as arguments. These commands ignore local environment files and accept only a StockSmart-Staging Atlas SRV hostname, the stocksmart_staging database and the stocksmart_staging_app identity. The Atlas authentication source is separate from database privileges. Use only the restricted staging identity.
+
+```powershell
+node backend/scripts/prepareStaging.js prepare
+node backend/scripts/prepareStaging.js verify
+node backend/scripts/prepareStaging.js admin
+```
+
+Run one command at a time. Stop on any error. Enter just the hostname from Atlas Drivers, then the raw database password at the hidden prompts. Prepare creates missing collections through their indexes. Verify checks the replica set and indexes without writes. A conflict requires review. Never drop an existing index automatically.
+
+Run admin once before opening access. It rechecks indexes and creates staging-owner@example.invalid only in an empty users collection. Generate a separate application password of at least 16 characters and at most 72 UTF-8 bytes and confirm it privately. Keep it in a password manager. There is no password reset, promotion or overwrite in this procedure. Do not run the local promotion or seed scripts against Atlas.
+
 ## Release gates
 
 1. Establish an approved production dataset and a verified owner account. Never promote demo data, temporary signups or test administrators automatically. Verify the owner can administer the service before retiring test access. The web UI cannot disable another Admin. Arrange an authorized, audited account change with a backup and explicit approval if necessary. Do not use the seed script to initialize production.

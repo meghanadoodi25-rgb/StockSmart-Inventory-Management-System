@@ -22,6 +22,14 @@ A shared spreadsheet can lose a sale when two people edit the same balance. Retr
 
 Public registration creates Pending Staff accounts. Only Active users can sign in. The management API targets Staff accounts and provides no role promotion or account deletion action.
 
+## Screenshots
+
+These screens are from the live Render deployment. Reviewers can open either form without signing in. An administrator must approve a Staff request before the applicant can view inventory.
+
+| [Sign in](https://stocksmart-inventory-management-system.onrender.com/login) | [Request Staff access](https://stocksmart-inventory-management-system.onrender.com/register) |
+| --- | --- |
+| ![StockSmart email and password sign-in form](docs/screenshots/login.png) | ![Staff registration form explaining the approval process](docs/screenshots/register.png) |
+
 ## Architecture
 
 ```mermaid
@@ -72,7 +80,16 @@ Inventory value is the sum of price multiplied by current quantity. Opening bala
 
 ## Local setup
 
-Use Node.js 22.13 or newer, npm and a dedicated development MongoDB replica set with an explicit database name. A standalone MongoDB server cannot run the stock transactions. Keep both apps and `shared/` together. Run PowerShell from the repository root.
+Use Git, Node.js 22.13 or newer, npm and a dedicated development MongoDB replica set with an explicit database name. A standalone MongoDB server cannot run the stock transactions. Keep both apps and `shared/` together.
+
+For a fresh checkout, run these commands in PowerShell. If you already have the repository, open PowerShell at its root and skip this step.
+
+```powershell
+git clone https://github.com/meghanadoodi25-rgb/StockSmart-Inventory-Management-System.git
+Set-Location StockSmart-Inventory-Management-System
+```
+
+Install both packages and create any missing local environment files.
 
 ```powershell
 npm.cmd ci --prefix backend
@@ -200,7 +217,7 @@ Keep Express private behind a trusted TLS proxy that replaces incoming forwardin
 
 Most implementation work used Codex. The submission checks included running the committed regression suite against isolated databases and inspecting the deployed application in a browser.
 
-**Code0 verification pending.** Code0 was tried earlier, but no completed Code0 activity has been independently verified yet. The assessment record still needs three to five genuine activities, each describing the task, Code0's contribution, the independent check and the observed outcome.
+**CodeZero** was installed and I attempted to use it for StockSmart. OpenRouter authentication failed, so I could not complete any tasks with CodeZero. I have no CodeZero-generated changes or results to report.
 
 ## Future enhancements
 

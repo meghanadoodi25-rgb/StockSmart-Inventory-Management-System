@@ -186,7 +186,7 @@ Integration tests start isolated loopback replica sets. The first run may downlo
 
 | Coverage | Passed |
 | --- | ---: |
-| Inventory validation, retries and rollback | 4 |
+| Inventory validation, retries and simulated storage failures | 4 |
 | Replica-set inventory, product management and dashboard | 8 |
 | Session security, CSRF and authorization | 5 |
 | Staff lifecycle | 1 |
@@ -194,11 +194,19 @@ Integration tests start isolated loopback replica sets. The first run may downlo
 | Render proxy handling and authentication rate limits | 4 |
 | Staging setup safeguards and index verification | 2 |
 
-### Live demo verification
+**Local verification, 19 December 2026** — The Vite production build passed. All 32 local backend tests passed across runs with zero skips. The local setup suite included five additional tests outside the 27-test revision above.
 
-On 17 December 2026, the Render service returned HTTP 200 for `/health`, `/ready`, the frontend assets and the guest CSRF endpoint. The guest cookie carried the Secure, HttpOnly and SameSite Strict attributes. Anonymous requests for session details, products, dashboard analytics and user management returned HTTP 401.
+The serial run passed 17 tests and failed 15 when temporary MongoDB instances lacked free space for index builds. I lowered the index-build threshold from 500 to 100 MiB only on the temporary instances and reran all four affected suites. All 23 tests in those suites passed, including eight that had already passed. The frontend package has no separate test or lint scripts.
 
-Chrome rendered the [login](https://stocksmart-inventory-management-system.onrender.com/login) and [registration](https://stocksmart-inventory-management-system.onrender.com/register) forms. Opening the dashboard while signed out showed the login form. These read-only checks did not exercise authenticated workflows or write to the hosted database. The automated suite covers those workflows in isolation.
+### Deployment verification
+
+**Manual staging check** — I signed in as an administrator, opened the dashboard and created a product with 10 units. I recorded Stock IN for 5 units and confirmed the displayed balance increased to 15.
+
+**Public Render checks, 17 December 2026** — The service returned HTTP 200 for `/health`, `/ready`, the frontend assets and the guest CSRF endpoint. The guest cookie carried the Secure, HttpOnly and SameSite Strict attributes. Anonymous requests for session details, products, dashboard analytics and user management returned HTTP 401.
+
+Chrome rendered the [login](https://stocksmart-inventory-management-system.onrender.com/login) and [registration](https://stocksmart-inventory-management-system.onrender.com/register) forms. Opening the dashboard while signed out showed the login form.
+
+**Unverified on staging** — The manual check did not cover Stock OUT, duplicate retries, competing withdrawals, Staff write restrictions or transaction rollback. These cases passed in isolated backend tests. The public Render checks were anonymous and did not establish authenticated access on that deployment.
 
 ## Production prerequisites
 
@@ -213,11 +221,41 @@ Keep Express private behind a trusted TLS proxy that replaces incoming forwardin
 - Stock movements require a transaction-capable replica set. Opening balances and older transactions can predate administrator attribution.
 - Rate limits are stored in memory on one server. Scaling to multiple instances requires shared enforcement.
 
-## AI development experience
+## CodeZero development reviews
 
-Most implementation work used Codex. The submission checks included running the committed regression suite against isolated databases and inspecting the deployed application in a browser.
+I used Codex for most implementation work. On 19 December 2026, I successfully authenticated the CodeZero VS Code extension through OpenRouter and used free models for three read-only reviews. CodeZero made no application code changes.
 
-**CodeZero** was installed and I attempted to use it for StockSmart. OpenRouter authentication failed, so I could not complete any tasks with CodeZero. I have no CodeZero-generated changes or results to report.
+### 1. Backend architecture review (26 seconds)
+
+**Task and assistance** — I asked CodeZero to trace startup and access control. Its walkthrough of `server.js` identified the database prerequisites and the security checks to follow through the request path.
+
+**Independent verification** — [server.js](backend/server.js) connects through Mongoose and initializes models. Before listening in production, it checks MongoDB topology, unique email and SKU indexes and the stock history collection's `_id` index. [app.js](backend/app.js) mounts the API routers. I traced Helmet and CORS through [security.js](backend/middleware/security.js), JWT cookies and CSRF proofs through [session.js](backend/middleware/session.js), and account status and `sessionVersion` checks through [auth.js](backend/middleware/auth.js).
+
+**Outcome** — The review clarified where access is enforced. [Product routes](backend/routes/productRoutes.js) allow Admin and Staff reads and restrict writes to Admin. The startup checks establish prerequisites for transactions. The rollback test below exercises an actual transaction.
+
+### 2. Input validation and error handling (1 minute 28 seconds)
+
+**Task and assistance** — CodeZero identified existing checks for product data, duplicate SKUs, negative prices, invalid quantities, insufficient stock and low-stock alerts. It suggested additional edge-case tests and raised questions about decimal precision, the alert boundary, ID validation and concurrency coverage.
+
+**Independent verification and corrections**
+
+- I checked [the shared validator](shared/inventory.mjs) in Node. `Number((10.2).toFixed(2)) === 10.2` is true. `validPrice(10.2)` passes, while `-1` and `0.001` fail. Product POST and PUT accept price through body validation. There is no separate price endpoint.
+- The product and inventory routers each register the same ID validator for their own paths. The optional history query parameter `productId` needs a separate check in [the inventory controller](backend/controllers/inventoryController.js). These checks serve different inputs.
+- Both the low-stock query and [dashboard count](backend/controllers/dashboardController.js) use `$lte`. The integration test sets the minimum to 4 and moves the balance from 3 to 6 to 4. The alert count includes that product. Changing to `<` would exclude it.
+- [Production tests](backend/tests/production.test.js) cover startup and hosting. The inventory suites below already cover negative prices, duplicate SKU creation (409), invalid IN and OUT quantities (400), insufficient stock (409) and concurrent edits. The negative-price assertion exercises the validator directly.
+
+**Outcome** — I kept the inclusive alert rule and existing validation. The review supplied no reproducible concurrency failure. The competing withdrawal test passed on the isolated replica set.
+
+### 3. Inventory transaction reliability (8 seconds)
+
+**Task and assistance** — I asked CodeZero to review `backend/tests/inventoryReliability.test.js`. It summarized Stock IN and OUT, insufficient stock handling, duplicate transaction prevention, concurrent operations, actor attribution, Staff permissions and rollback. I checked which claims each suite actually supports.
+
+**Independent verification** — I compared [the stock service](backend/services/stockService.js) with both suites. The service bounds the atomic stock increment and writes history in the same transaction. It checks the saved operation before accepting a replay.
+
+- [inventoryReliability.test.js](backend/tests/inventoryReliability.test.js) checks product and movement validation. Simulated storage exercises duplicate OUT requests, depleted stock, failed history writes, Stock IN retries and attribution from `req.user`.
+- [inventoryReplica.test.js](backend/tests/inventoryReplica.test.js) uses a temporary MongoDB replica set. It checks simultaneous Stock IN retries, actor attribution in both directions, Staff write restrictions and rollback after MongoDB rejects a history insert. For eight competing withdrawals of 3 from 10, it expects three successes, five conflicts, three history entries and one unit left.
+
+**Outcome** — All four reliability tests and all eight replica-set tests passed across the isolated runs. CodeZero attributed too much coverage to the reliability file. The replica-set tests verified competing withdrawals, Staff permissions and database rollback.
 
 ## Future enhancements
 
